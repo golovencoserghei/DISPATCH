@@ -847,6 +847,54 @@ export function createDispatcher({ chrome, WebSocketImpl, userAgent = "", now = 
     });
   }
 
+  // ── the agent's tab group ──────────────────────────────────────────────────
+  // Group ids of a session are not stable across browser restarts, so the group is
+  // found by its title every time. One group for all agents: several sessions share
+  // one browser, and the human still has to look in one place only.
+  const GROUP_TITLE = "DISPATCH";
+  let groupQueue = Promise.resolve(); // two open_tab at once must not make two groups
+
+  async function findGroup() {
+    if (!chrome.tabGroups) return null;
+    const groups = await chrome.tabGroups.query({ title: GROUP_TITLE });
+    if (!groups.length) return null;
+    // Prefer the group in the window the human is looking at.
+    const win = await chrome.windows?.getLastFocused?.().catch(() => null);
+    return groups.find((g) => win && g.windowId === win.id) || groups[0];
+  }
+
+  /** Create a tab inside the DISPATCH group (making the group if there is none). */
+  function openInGroup(props) {
+    const run = async () => {
+      // Without the tabGroups API (old Chrome, other browsers) — a plain tab.
+      if (!chrome.tabGroups || !chrome.tabs.group) return chrome.tabs.create(props);
+      const group = await findGroup().catch(() => null);
+      const tab = await chrome.tabs.create(group ? { ...props, windowId: group.windowId } : props);
+      try {
+        if (group) {
+          await chrome.tabs.group({ groupId: group.id, tabIds: [tab.id] });
+        } else {
+          const groupId = await chrome.tabs.group({ tabIds: [tab.id] });
+          await chrome.tabGroups.update(groupId, { title: GROUP_TITLE, color: "blue" });
+        }
+      } catch (e) {
+        // Grouping is for order only — the tab is open, so the command still succeeds.
+        pushLog(`⚠ tab #${tab.id} not grouped: ${e.message || e}`);
+      }
+      return chrome.tabs.get(tab.id);
+    };
+    const p = groupQueue.then(run, run);
+    groupQueue = p.catch(() => {});
+    return p;
+  }
+
+  /** Ids of all DISPATCH groups (one per window at most, in practice). */
+  async function dispatchGroupIds() {
+    if (!chrome.tabGroups) return new Set();
+    const groups = await chrome.tabGroups.query({ title: GROUP_TITLE }).catch(() => []);
+    return new Set(groups.map((g) => g.id));
+  }
+
   // ── command handlers ───────────────────────────────────────────────────────
   const handlers = {
     async status() {
@@ -866,10 +914,12 @@ export function createDispatcher({ chrome, WebSocketImpl, userAgent = "", now = 
 
     async tabs() {
       const tabs = await chrome.tabs.query({});
+      const groups = await dispatchGroupIds();
       return tabs.map((t) => ({
         id: t.id, title: t.title, url: t.url, active: t.active,
         granted: isGranted(t.id),            // can be read/acted on by tabId
         current: t.id === state.grantedTabId, // commands without tabId run on it
+        dispatchGroup: groups.has(t.groupId), // opened by an agent, in the DISPATCH group
       }));
     },
 
@@ -890,12 +940,15 @@ export function createDispatcher({ chrome, WebSocketImpl, userAgent = "", now = 
       if (!urlAllowed(url || "", state.allowlist)) {
         throw new Error(`Opening "${url || "a blank tab"}" denied: host is not in the allowlist. Allow it in the Dispatch popup or clear the list.`);
       }
-      const tab = await chrome.tabs.create({ url: url || undefined, active: active !== false });
+      // Tabs the agent opens itself go into one "DISPATCH" tab group, so the human
+      // sees at a glance where the agent works instead of hunting through tabs.
+      const tab = await openInGroup({ url: url || undefined, active: active !== false });
       // Grant access to the new tab by default — the agent opened it explicitly.
       if (grant !== false) await grantAccess(tab);
       await waitComplete(tab.id, 30000).catch(() => {});
       const t = await chrome.tabs.get(tab.id);
-      return { tabId: t.id, url: t.url, title: t.title, granted: isGranted(t.id) };
+      const inGroup = (await dispatchGroupIds()).has(t.groupId);
+      return { tabId: t.id, url: t.url, title: t.title, granted: isGranted(t.id), dispatchGroup: inGroup };
     },
 
     // Only a GRANTED tab can be closed: otherwise the agent could close any browser

@@ -40,10 +40,13 @@ export class MockWebSocket {
  * @param {object} [opts.storage]  initial chrome.storage.local
  * @param {object} [opts.scriptResult] what executeScript returns
  * @param {Function} [opts.cdpHook] (tabId, method, params) — called on every CDP command, e.g. to emit events
+ * @param {Array}  [opts.groups]   initial tab groups [{id, title, windowId}]
+ * @param {number} [opts.focusedWindow] id of the last focused window
  */
-export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true }, cdpHook } = {}) {
+export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true }, cdpHook, groups = [], focusedWindow = 1 } = {}) {
   const store = { ...storage };
-  let tabList = tabs.map((t) => ({ active: false, windowId: 1, status: "complete", ...t }));
+  let tabList = tabs.map((t) => ({ active: false, windowId: 1, status: "complete", groupId: -1, ...t }));
+  const groupList = groups.map((g) => ({ windowId: 1, ...g }));
 
   // call log — tests check facts against it ("detach was called")
   const calls = { debugger: [], executeScript: [], removed: [], updated: [], created: [] };
@@ -96,8 +99,8 @@ export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true 
         if (q && q.windowId != null) out = out.filter((t) => t.windowId === q.windowId);
         return out.map((t) => ({ ...t }));
       },
-      async create({ url, active }) {
-        const t = { id: Math.max(0, ...tabList.map((x) => x.id)) + 1, url: url || "about:blank", title: "new", active: active !== false, windowId: 1, status: "complete" };
+      async create({ url, active, windowId }) {
+        const t = { id: Math.max(0, ...tabList.map((x) => x.id)) + 1, url: url || "about:blank", title: "new", active: active !== false, windowId: windowId ?? focusedWindow, status: "complete", groupId: -1 };
         tabList.push(t);
         calls.created.push(t);
         return { ...t };
@@ -114,9 +117,31 @@ export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true 
         if (t && props.active) for (const x of tabList) if (x.windowId === t.windowId) x.active = x === t;
         return t ? { ...t } : undefined;
       },
+      async group({ groupId, tabIds }) {
+        const ts = tabList.filter((x) => tabIds.includes(x.id));
+        if (groupId == null) {
+          groupId = Math.max(100, ...groupList.map((g) => g.id)) + 1;
+          groupList.push({ id: groupId, title: "", windowId: ts[0].windowId });
+        }
+        const g = groupList.find((x) => x.id === groupId);
+        if (!g) throw new Error(`No group with id: ${groupId}`);
+        for (const t of ts) { t.groupId = groupId; t.windowId = g.windowId; }
+        return groupId;
+      },
       async captureVisibleTab() { return "data:image/png;base64,TEST"; },
       onUpdated: { addListener: (f) => listeners.tabsUpdated.add(f), removeListener: (f) => listeners.tabsUpdated.delete(f) },
       onRemoved: { addListener: (f) => listeners.tabsRemoved.add(f) },
+    },
+    tabGroups: {
+      async query(q) { return groupList.filter((g) => q?.title == null || g.title === q.title).map((g) => ({ ...g })); },
+      async update(id, props) {
+        const g = groupList.find((x) => x.id === id);
+        Object.assign(g, props);
+        return { ...g };
+      },
+    },
+    windows: {
+      async getLastFocused() { return { id: focusedWindow }; },
     },
     scripting: {
       async executeScript(opts) {
@@ -160,6 +185,7 @@ export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true 
     _calls: calls,
     _attached: attached,
     _tabs: () => tabList,
+    _groups: () => groupList,
   };
   return chrome;
 }
@@ -173,8 +199,8 @@ export async function cmd(d, ws, method, params = {}) {
 }
 
 /** Start the core with mocks: settings applied, connection open. */
-export async function boot(createDispatcher, { storage = {}, tabs = [], scriptResult, cdpHook } = {}) {
-  const chrome = mockChrome({ tabs, storage: { enabled: true, port: 8765, ...storage }, scriptResult, cdpHook });
+export async function boot(createDispatcher, { storage = {}, tabs = [], scriptResult, cdpHook, groups, focusedWindow } = {}) {
+  const chrome = mockChrome({ tabs, storage: { enabled: true, port: 8765, ...storage }, scriptResult, cdpHook, groups, focusedWindow });
   const d = createDispatcher({ chrome, WebSocketImpl: MockWebSocket, userAgent: "test-ua", now: () => 1700000000000 });
   await d.init();
   const ws = MockWebSocket.last;
