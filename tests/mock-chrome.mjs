@@ -44,7 +44,12 @@ export class MockWebSocket {
  * @param {number} [opts.focusedWindow] id of the last focused window
  */
 export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true }, cdpHook, groups = [], focusedWindow = 1 } = {}) {
-  const store = { ...storage };
+  // Tests pass all initial state in `storage`; the granted-tab keys belong to storage.session.
+  const { grantedTabs, grantedTabId, ...local } = storage;
+  const store = { ...local };
+  const session = {};
+  if (grantedTabId !== undefined) session.grantedTabId = grantedTabId;
+  if (grantedTabs !== undefined || grantedTabId !== undefined) session.grantedTabs = grantedTabs ?? [grantedTabId];
   let tabList = tabs.map((t) => ({ active: false, windowId: 1, status: "complete", groupId: -1, ...t }));
   const groupList = groups.map((g) => ({ windowId: 1, ...g }));
 
@@ -76,7 +81,18 @@ export function mockChrome({ tabs = [], storage = {}, scriptResult = { ok: true 
           return out;
         },
         set(obj) { Object.assign(store, obj); return Promise.resolve(); },
+        async remove(keys) { for (const k of [].concat(keys)) delete store[k]; },
         _store: store,
+      },
+      // Granted tabs: survives a worker restart, not a browser restart.
+      session: {
+        async get(keys) {
+          const out = {};
+          for (const k of keys) if (k in session) out[k] = session[k];
+          return out;
+        },
+        set(obj) { Object.assign(session, obj); return Promise.resolve(); },
+        _store: session,
       },
     },
     action: {
