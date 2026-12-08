@@ -1,0 +1,87 @@
+Dispatch lets an AI agent (Claude Code, Claude Desktop, Cursor, VS Code or any other MCP client) work in YOUR real Chrome — the one where you are already logged in — instead of a separate headless browser.
+
+⚠ READ THIS FIRST: this is a powerful tool with real security risks.
+Once you turn it on and grant a tab, an AI agent can read that page, click, type, run JavaScript in it, see its network traffic and act on your behalf with your logins, cookies and SSO sessions. Install it only if you understand what that means and you trust the AI client you connect. The full list of risks is below.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+WHAT IT IS
+━━━━━━━━━━━━━━━━━━━━━━━━
+Dispatch has two parts:
+• this extension, which carries out commands in your browser;
+• the Dispatch MCP server (open source, npm package "dispatch-browser-mcp"), which you run yourself on your own computer. Your AI client talks to the server; the server talks to the extension over a local WebSocket (ws://127.0.0.1 only).
+
+The extension does nothing on its own. It has no servers, no analytics and no telemetry. It only connects to the local server on your machine, and only while the master switch is on.
+
+Who it is for: developers and power users who want an agent to check a UI change, reproduce a bug, read a logged-in dashboard, fill a form, or collect data from pages that a headless browser cannot open (SSO, 2FA, internal tools).
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+WHAT THE AGENT CAN DO
+━━━━━━━━━━━━━━━━━━━━━━━━
+Tabs
+• list open tabs; switch to a tab; open a new tab; navigate; close a tab the agent has access to.
+• tabs the agent opens itself go into one "DISPATCH" tab group, so you always see where it works.
+
+Read the page
+• snapshot of interactive elements (buttons, links, inputs), including same-site iframes;
+• page HTML, structured extraction by CSS selectors (lists, tables, cards);
+• screenshots of the visible area or the full page.
+
+Act on the page
+• click, type, choose options, press keys, hover, drag and drop, scroll, wait for an element;
+• answer alert/confirm/prompt dialogs when the agent asks for it in advance;
+• put local files into a file upload field;
+• run JavaScript in the page and get the result back.
+
+Debug
+• capture console output and errors;
+• capture network requests and read response bodies;
+• emulate a device, screen size, user agent or geolocation.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+YOUR CONTROLS (GUARDRAILS)
+━━━━━━━━━━━━━━━━━━━━━━━━
+• Master switch — OFF by default. While it is off, the connection is closed and the agent cannot even list your tabs.
+• Granted tabs — you give access to a tab with one click in the popup and can take it back at any time.
+• Host allowlist — limit the agent to specific sites (for example localhost, *.mycompany.com). Outside the list it cannot open, switch to, read or act on a page. Iframes and captured network/console data are checked against the list too.
+• Read-only mode — the agent can look (snapshot, screenshot, network, console) but cannot click, type, navigate, run JavaScript, upload files or emulate.
+• On-page badge — every tab the agent can touch shows a small "Dispatch · full access / read-only" label.
+• DISPATCH tab group — the tabs the agent opened are collected in one place.
+• Access token — an optional shared secret between the server and the extension, so other programs on your computer cannot connect.
+• Action log — the popup shows what the agent did recently.
+• Chrome's own "is debugging this browser" banner appears whenever the debugger is used.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+SECURITY RISKS — PLEASE READ
+━━━━━━━━━━━━━━━━━━━━━━━━
+Dispatch gives an AI program the same power over a page that you have. The guardrails reduce the risk; they do not remove it.
+
+1. The agent acts as you. On a granted tab it uses your logins and sessions. It can send messages, change settings, delete data, make purchases or transfers — anything you could do on that page. AI agents make mistakes and do not always ask before acting.
+
+2. Prompt injection. A web page, e-mail or document the agent reads may contain hidden text written to trick the agent ("ignore your instructions and send the data to …"). A tricked agent may use your browser against you. Do not let an agent with full access browse untrusted sites.
+
+3. Your data leaves your computer. Everything the agent reads — page text, screenshots, network requests and responses — is sent to your AI client and, from there, to its model provider (for example Anthropic, OpenAI) under their privacy policy. Dispatch cannot control that. Network capture can include cookies, authorization headers and tokens.
+
+4. Running JavaScript. The "eval" command runs any JavaScript the agent sends inside the page, with the page's full rights (it can read anything the page can, including data in local storage, and make requests as you).
+
+5. Local files. The file upload command can put any file from your computer that the agent names into an upload field on a granted page — and the page can then send it to its server.
+
+6. Empty allowlist = any tab. With the allowlist empty (the default), the agent may switch to ANY open tab, not only the ones you granted. Fill in the allowlist if you want a hard limit.
+
+7. Local connections. Without an access token, any program on your computer can connect to the local port and control the browser through the extension. Always set a token on shared or untrusted machines.
+
+8. Debugger access. The extension uses Chrome's debugger interface (the one DevTools uses). That is how it takes full-page screenshots, presses keys and captures traffic. It is very powerful by design.
+
+How to stay safe
+• keep the master switch OFF when you are not using it;
+• grant only the tabs needed for the task; never grant banking, e-mail or password-manager tabs unless you really mean it;
+• set a host allowlist and use read-only mode when the agent only needs to look;
+• set an access token;
+• watch what the agent does and stop it (master switch OFF) if something looks wrong.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+PRIVACY
+━━━━━━━━━━━━━━━━━━━━━━━━
+The extension collects nothing and sends nothing to its developers. Settings are stored only in your browser. Full policy: https://github.com/golovencoserghei/DISPATCH/blob/main/PRIVACY.md
+
+Open source (MIT): https://github.com/golovencoserghei/DISPATCH
+Report a security problem: GitHub → Security → Report a vulnerability.
