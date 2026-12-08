@@ -11,3 +11,4 @@ tests/**/.playlist.json
 
 # launch drafts (not part of the product)
 launch/
+store/images/.build/
