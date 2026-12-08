@@ -116,6 +116,10 @@ export function createDispatcher({ chrome, WebSocketImpl, userAgent = "", now = 
     if (state.log.length > LOG_MAX) state.log.pop();
   }
 
+  // Granted tabs live in storage.session: it survives a service-worker restart
+  // but not a browser restart. Tab ids are only valid within one browser
+  // session — kept in storage.local, an old id could match a NEW tab after a
+  // restart and silently grant the agent a tab nobody granted.
   async function loadSettings() {
     const s = await chrome.storage.local.get(["enabled", "port", "token", "mode", "allowlist", "grantedTabs", "grantedTabId"]);
     state.enabled = !!s.enabled;
@@ -123,10 +127,12 @@ export function createDispatcher({ chrome, WebSocketImpl, userAgent = "", now = 
     state.token = s.token || "";
     state.mode = s.mode === "readonly" ? "readonly" : "full";
     state.allowlist = Array.isArray(s.allowlist) ? s.allowlist : [];
-    // The old format stored a single grantedTabId — it is also the only tab in the set.
-    const ids = Array.isArray(s.grantedTabs) ? s.grantedTabs : (s.grantedTabId != null ? [s.grantedTabId] : []);
+    // Grants stored by older versions in storage.local belong to a past session.
+    if ("grantedTabs" in s || "grantedTabId" in s) await chrome.storage.local.remove(["grantedTabs", "grantedTabId"]);
+    const g = await chrome.storage.session.get(["grantedTabs", "grantedTabId"]);
+    const ids = Array.isArray(g.grantedTabs) ? g.grantedTabs : [];
     state.grantedTabs = ids.filter((id) => Number.isInteger(id));
-    state.grantedTabId = state.grantedTabs.includes(s.grantedTabId) ? s.grantedTabId : (state.grantedTabs.at(-1) ?? null);
+    state.grantedTabId = state.grantedTabs.includes(g.grantedTabId) ? g.grantedTabId : (state.grantedTabs.at(-1) ?? null);
   }
 
   function saveSettings() {
@@ -136,6 +142,8 @@ export function createDispatcher({ chrome, WebSocketImpl, userAgent = "", now = 
       token: state.token,
       mode: state.mode,
       allowlist: state.allowlist,
+    });
+    chrome.storage.session.set({
       grantedTabs: state.grantedTabs,
       grantedTabId: state.grantedTabId,
     });

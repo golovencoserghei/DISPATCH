@@ -210,7 +210,8 @@ There are exactly two hard boundaries: the **master switch** and the
 `press_key`, `eval`, `emulate`, `drag`, `upload_file`. Observation and switching tabs still work, so
 read-only ≠ “one tab only”.
 
-`browser_close_tab` closes only granted tabs.
+`browser_close_tab` closes only granted tabs. Grants last until the browser is
+closed: after a restart, grant the tabs again.
 
 **Everything a granted tab shows (DOM, screenshots, network) is sent to the
 model.** Don't grant tabs with data you don't want the model provider to see.

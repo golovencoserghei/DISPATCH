@@ -22,7 +22,9 @@ any third party.** It has no analytics, no telemetry and no remote servers.
 ## What is stored
 
 Settings only — master switch state, access mode, port, token and host
-allowlist — in `chrome.storage.local` on your device. A short log of recent
+allowlist — in `chrome.storage.local` on your device. The list of tabs you
+granted is kept in `chrome.storage.session` and is cleared when you close the
+browser. A short log of recent
 actions is kept in memory and shown in the popup. Nothing is synced.
 
 ## Permissions

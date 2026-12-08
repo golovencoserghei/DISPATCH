@@ -653,4 +653,35 @@ const t = checker("\n▶ dispatcher: core on chrome mocks");
   t.check("grouping error → tab still opened and granted", r.ok === true && r.result.granted === true && r.result.dispatchGroup === false, r);
 }
 
+// ── 21. Grants live for one browser session only ─────────────────────────────
+{
+  // A worker restart keeps the grants: same browser session, same storage.session.
+  const chrome = mockChrome({ tabs: TABS, storage: { enabled: false } });
+  const d1 = createDispatcher({ chrome, WebSocketImpl: MockWebSocket, now: () => 0 });
+  await d1.init();
+  chrome._tabs().forEach((x) => { x.active = x.id === 3; });
+  await d1.handlePopup({ type: "grantActive" });
+  const d2 = createDispatcher({ chrome, WebSocketImpl: MockWebSocket, now: () => 0 });
+  await d2.init();
+  t.check("worker restart keeps the granted tabs", d2.state.grantedTabs.join() === "3" && d2.state.grantedTabId === 3, d2.state.grantedTabs);
+  t.check("grants are not written to storage.local", !("grantedTabs" in chrome.storage.local._store));
+
+  // A browser restart clears storage.session: tab ids from the old session must
+  // not grant whatever new tab gets the same id.
+  for (const k of Object.keys(chrome.storage.session._store)) delete chrome.storage.session._store[k];
+  const d3 = createDispatcher({ chrome, WebSocketImpl: MockWebSocket, now: () => 0 });
+  await d3.init();
+  t.check("browser restart: no tab is granted", d3.state.grantedTabs.length === 0 && d3.state.grantedTabId === null, d3.state);
+}
+{
+  // Grants an older version kept in storage.local are dropped and removed.
+  const chrome = mockChrome({ tabs: TABS, storage: { enabled: false } });
+  Object.assign(chrome.storage.local._store, { grantedTabs: [1, 3], grantedTabId: 3 });
+  const d = createDispatcher({ chrome, WebSocketImpl: MockWebSocket, now: () => 0 });
+  await d.init();
+  t.check("legacy grants in storage.local are not trusted", d.state.grantedTabs.length === 0, d.state.grantedTabs);
+  t.check("…and are removed from it",
+    !("grantedTabs" in chrome.storage.local._store) && !("grantedTabId" in chrome.storage.local._store));
+}
+
 process.exit(t.done("dispatcher") ? 0 : 1);
