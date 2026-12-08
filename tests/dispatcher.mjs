@@ -598,4 +598,59 @@ const t = checker("\n▶ dispatcher: core on chrome mocks");
   t.check("switch flipped during startup stays on", d.state.enabled === true);
 }
 
+// ── 20. Tabs the agent opens go into the DISPATCH group ──────────────────────
+{
+  // No group yet — the first open_tab creates one, the second joins it.
+  const { d, ws, chrome } = await boot(createDispatcher, { tabs: TABS });
+  const [a, b] = await Promise.all([
+    cmd(d, ws, "open_tab", { url: "https://example.com/a" }),
+    cmd(d, ws, "open_tab", { url: "https://example.com/b" }),
+  ]);
+  const groups = chrome._groups();
+  t.check("one DISPATCH group created, even for two open_tab at once",
+    groups.length === 1 && groups[0].title === "DISPATCH", groups);
+  t.check("both new tabs are in it and say so",
+    a.ok && b.ok && a.result.dispatchGroup === true && b.result.dispatchGroup === true &&
+    chrome._tabs().filter((x) => x.groupId === groups[0].id).length === 2, { a, b });
+  const list = (await cmd(d, ws, "tabs")).result;
+  t.check("browser_tabs marks the group's tabs, not the user's",
+    list.filter((x) => x.dispatchGroup).length === 2 && list.find((x) => x.id === 1).dispatchGroup === false, list);
+}
+{
+  // The group already exists in another window and in the focused one — the focused one wins.
+  const { d, ws, chrome } = await boot(createDispatcher, {
+    tabs: TABS, focusedWindow: 2,
+    groups: [{ id: 7, title: "DISPATCH", windowId: 1 }, { id: 8, title: "DISPATCH", windowId: 2 }, { id: 9, title: "work", windowId: 2 }],
+  });
+  const r = await cmd(d, ws, "open_tab", { url: "https://example.com/" });
+  const tab = chrome._tabs().find((x) => x.id === r.result.tabId);
+  t.check("existing group in the focused window is reused", tab.groupId === 8 && tab.windowId === 2 && chrome._groups().length === 3, tab);
+}
+{
+  // The group is only in another window — the tab opens there, no second group.
+  const { d, ws, chrome } = await boot(createDispatcher, {
+    tabs: TABS, focusedWindow: 2, groups: [{ id: 7, title: "DISPATCH", windowId: 1 }],
+  });
+  const r = await cmd(d, ws, "open_tab", { url: "https://example.com/" });
+  const tab = chrome._tabs().find((x) => x.id === r.result.tabId);
+  t.check("group in another window is reused, no duplicate", tab.groupId === 7 && tab.windowId === 1 && chrome._groups().length === 1, tab);
+}
+{
+  // Without the tabGroups API the tab still opens.
+  const chrome = mockChrome({ tabs: TABS, storage: { enabled: true, port: 8765 } });
+  delete chrome.tabGroups;
+  const d = createDispatcher({ chrome, WebSocketImpl: MockWebSocket, now: () => 0 });
+  await d.init();
+  const ws = MockWebSocket.last; ws.open();
+  const r = await cmd(d, ws, "open_tab", { url: "https://example.com/" });
+  t.check("no tabGroups API → plain tab, command succeeds", r.ok === true && r.result.dispatchGroup === false, r);
+}
+{
+  // Grouping failing must not fail the command: the tab is already open.
+  const { d, ws, chrome } = await boot(createDispatcher, { tabs: TABS });
+  chrome.tabs.group = async () => { throw new Error("Tabs cannot be edited right now"); };
+  const r = await cmd(d, ws, "open_tab", { url: "https://example.com/" });
+  t.check("grouping error → tab still opened and granted", r.ok === true && r.result.granted === true && r.result.dispatchGroup === false, r);
+}
+
 process.exit(t.done("dispatcher") ? 0 : 1);

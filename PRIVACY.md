@@ -28,6 +28,7 @@ actions is kept in memory and shown in the popup. Nothing is synced.
 ## Permissions
 
 - `tabs` — list tabs and their URLs so you and the agent can pick one.
+- `tabGroups` — put the tabs the agent opens into one "DISPATCH" tab group.
 - `scripting` and host access to all sites — read and interact with the pages
   you grant; restricted at runtime by the master switch, your allowlist and
   read-only mode.

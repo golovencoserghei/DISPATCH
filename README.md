@@ -32,6 +32,7 @@ around **guardrails you can see and flip at any moment**:
 | 🌐 **Host allowlist** | Outside the list the agent can't switch to a tab, navigate, open, read or act — checked per host, **per iframe**, and re-checked on every network/console read. |
 | 👁 **Read-only mode** | The agent observes (snapshot, screenshot, network, console) but can't click, type, navigate, run JS or emulate. |
 | 🏷 **On-page badge** | Every tab the agent can touch shows a small “Dispatch · full access / read-only” label. No hidden access. |
+| 🗂 **DISPATCH tab group** | Tabs the agent opens on its own land in one “DISPATCH” tab group (created if missing). Tabs you hand over stay where they are. |
 | 🔒 **Locked-down transport** | Local WebSocket only; origin allowlist on the handshake (web pages, `null` and `file://` origins are refused); optional shared token compared in constant time. |
 | 📜 **Action log** | The popup shows what the agent did recently. |
 
@@ -81,9 +82,9 @@ requests”*.
 | Tool | |
 |---|---|
 | `browser_status` | Connection, granted tabs, debug session state |
-| `browser_tabs` | Open tabs (`granted` / `current` flags) |
+| `browser_tabs` | Open tabs (`granted` / `current` / `dispatchGroup` flags) |
 | `browser_select_tab` | Make a tab current (within the allowlist) |
-| `browser_open_tab` / `browser_close_tab` | Open a new tab / close a granted one |
+| `browser_open_tab` / `browser_close_tab` | Open a new tab in the **DISPATCH** tab group / close a granted one |
 | `browser_navigate` | Go to a URL |
 | `browser_snapshot` | Interactive elements with `ref`s, across same-allowlist iframes |
 | `browser_get_html` | outerHTML of the page or a node |
@@ -144,7 +145,7 @@ source on **2026-10-06**; corrections welcome via issue or PR.
 | **Read-only mode** | ✅ one switch | ⚠️ disable tool categories via flags | ❌ | ❌ | — | — |
 | **Per-action approval** | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | **Kill switch in the UI** | ✅ | ⚠️ turn off remote debugging | ⚠️ disconnect per client | ⚠️ connect/disconnect | ⚠️ connect/disconnect | — |
-| **Visible marker** | on-page badge on every reachable tab | Chrome automation banner | tab group + icon badge | Chrome debugging banner | Chrome debugging banner | tab group |
+| **Visible marker** | on-page badge on every reachable tab + DISPATCH tab group | Chrome automation banner | tab group + icon badge | Chrome debugging banner | Chrome debugging banner | tab group |
 | Tabs the agent can reach | granted tabs; it can add others ⁴, only on allowlisted hosts if a list is set | all tabs of the profile | picked tab group ² | any tab | one connected tab | its tab group |
 | Local transport protection | origin allowlist + optional token | Chrome consent dialog per session | consent dialog or token, Host/Origin checks | 127.0.0.1, no auth | all interfaces, no auth ³ | native messaging |
 | Network capture with response bodies | ✅ | ✅ | ✅ | ✅ | ❌ | ⚠️ requests |
