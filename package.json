@@ -1,6 +1,6 @@
 {
   "name": "dispatch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Chrome extension + MCP server that lets AI agents drive your real, logged-in browser — with guardrails",

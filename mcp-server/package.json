@@ -1,6 +1,6 @@
 {
   "name": "dispatch-browser-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "mcpName": "io.github.golovencoserghei/dispatch",
   "description": "MCP server that lets AI agents drive your real, logged-in Chrome via the Dispatch extension — with a kill switch, host allowlist and read-only mode",
   "license": "MIT",
